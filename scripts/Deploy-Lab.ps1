@@ -23,13 +23,14 @@ if ($plain.Length -lt 12) { throw 'Utiliser un mot de passe de 12 caractères mi
 $parameterFile = Join-Path ([System.IO.Path]::GetTempPath()) ("blue-demo-{0}.json" -f [guid]::NewGuid())
 try {
   $values = @{ '$schema' = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'; contentVersion = '1.0.0.0'; parameters = @{} }
-  foreach ($key in @('location', 'prefix', 'adminUsername', 'adminPassword', 'dcIp', 'connectIp', 'exchangeIp', 'exchangeVmSize')) {
+  foreach ($key in @('location', 'prefix', 'adminUsername', 'adminPassword', 'dcIp', 'domainDnsReady', 'connectIp', 'exchangeIp', 'exchangeVmSize')) {
     $value = switch ($key) {
       'location' { $config.azure.location }
       'prefix' { $config.azure.prefix }
       'adminUsername' { $config.azure.adminUsername }
       'adminPassword' { $plain }
       'dcIp' { $config.dcIp }
+      'domainDnsReady' { [bool]$config.azure.domainDnsReady }
       'connectIp' { $config.connectIp }
       'exchangeIp' { $config.exchangeIp }
       'exchangeVmSize' { $config.azure.exchangeVmSize }

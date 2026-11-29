@@ -5,6 +5,7 @@
     "location": "francecentral",
     "prefix": "bluedemo",
     "adminUsername": "labadmin",
+    "domainDnsReady": false,
     "exchangeVmSize": "Standard_E16ds_v5"
   },
   "adDomain": "ad.demo.example.com",

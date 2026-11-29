@@ -9,6 +9,8 @@ param adminUsername string
 @secure()
 param adminPassword string
 param dcIp string = '10.42.0.10'
+@description('Keep false during initial VM bootstrap; switch to true after AD DS promotion.')
+param domainDnsReady bool = false
 param connectIp string = '10.42.0.20'
 param exchangeIp string = '10.42.0.30'
 @description('Exchange Mailbox size: 128 GiB RAM recommended by Microsoft.')
@@ -77,7 +79,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
   location: location
   properties: {
     addressSpace: { addressPrefixes: ['10.42.0.0/16'] }
-    dhcpOptions: { dnsServers: [dcIp] }
+    dhcpOptions: { dnsServers: domainDnsReady ? [dcIp] : [] }
     subnets: [
       {
         name: 'servers'

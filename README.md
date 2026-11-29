@@ -11,7 +11,7 @@ Ce laboratoire déploie trois VM Windows Server 2022 dans Azure, installe Active
 | DC01 | AD DS, DNS, OU `DemoUsers` | `10.42.0.10`, `Standard_D2s_v5` |
 | SYNC01 | Entra Connect, HCW et Hybrid Agent | `10.42.0.20`, `Standard_D2s_v5` |
 | EXCH01 | Exchange SE, disque de données Premium | `10.42.0.30`, `Standard_E16ds_v5` (128 Gio RAM) |
-| VNet | `10.42.0.0/16` ; serveur `10.42.0.0/24` | DNS = DC01 |
+| VNet | `10.42.0.0/16` ; serveur `10.42.0.0/24` | DNS Azure au départ, puis DC01 après promotion |
 | Azure Bastion Basic | Accès RDP par portail Azure | IP publique sur Bastion seulement |
 | NAT Gateway | Sortie HTTPS explicite | IP publique de sortie |
 
@@ -35,11 +35,28 @@ az login
 pwsh -File .\scripts\Deploy-Lab.ps1
 ```
 
-Le mot de passe administrateur local est demandé à l'exécution ; le script écrit un fichier temporaire à ACL restreinte et le supprime après le déploiement. Les opérations Azure sont **facturables**. Via Bastion, copier `config/lab.json` et `scripts/` sur les VM. Les scripts `01` à `06` se lancent dans **Windows PowerShell 5.1 élevé** sur la VM désignée.
+Le mot de passe administrateur local est demandé à l'exécution ; le script écrit un fichier temporaire à ACL restreinte et le supprime après le déploiement. Les opérations Azure sont **facturables**. Le DNS Azure initial permet de récupérer le code sur **DC01 avant sa promotion**, puis sur les autres VM, via Bastion. Télécharger l'archive de la branche publique :
+
+```powershell
+$url = 'https://github.com/Aldebarancloud/Blue_M365_Infrastructure/archive/refs/heads/feature/exchange-se-hcw-demo.zip'
+Invoke-WebRequest $url -OutFile C:\lab.zip
+Expand-Archive C:\lab.zip -DestinationPath C:\Lab -Force
+Set-Location (Get-ChildItem C:\Lab -Directory | Select-Object -First 1 -ExpandProperty FullName)
+Copy-Item .\config\lab.example.json .\config\lab.json
+# Copier les mêmes valeurs de config/lab.json du poste Windows dans ce fichier local.
+```
+
+Les scripts `01` à `06` se lancent dans **Windows PowerShell 5.1 élevé** sur la VM désignée. Après fusion de la PR, utiliser la branche `main` dans l'URL de l'archive ; garder la même version de code sur les trois VM.
 
 ## 1. AD et jointure
 
-Sur **DC01**, lancer `01-Initialize-Domain.ps1` en administrateur local. Saisir le mot de passe DSRM et laisser redémarrer la VM. **Relancer le script** après reconnexion pour ajouter le suffixe UPN, le redirecteur DNS Azure et l'OU. Sur **SYNC01** et **EXCH01**, lancer séparément `02-Join-Domain.ps1`, fournir un compte AD autorisé et attendre chaque redémarrage. Les VM utilisent DHCP ; les IP privées statiques sont sur les NIC Azure. Si le DNS AD n'est pas encore joignable sur un serveur membre, attendre DC01 et redémarrer le membre.
+Au premier déploiement, le VNet utilise le DNS Azure : on peut donc télécharger le code sur DC01 **avant** la création d'AD. Sur **DC01**, lancer `01-Initialize-Domain.ps1` en administrateur local. Saisir le mot de passe DSRM et laisser redémarrer la VM. **Relancer le script** après reconnexion pour ajouter le suffixe UPN, le redirecteur DNS Azure et l'OU. Revenir au **poste Windows** :
+
+```powershell
+pwsh -File .\scripts\Switch-Lab-Dns.ps1
+```
+
+Le script bascule le VNet vers le DNS de DC01 et met `azure.domainDnsReady` à `true` dans le `lab.json` local, pour que les redéploiements conservent le bon DNS. Redémarrer **SYNC01** et **EXCH01** pour renouveler leur configuration DNS. Ensuite, lancer séparément `02-Join-Domain.ps1` sur ces deux VM, fournir un compte AD autorisé et attendre les redémarrages. Les VM utilisent DHCP ; les IP privées statiques sont sur les NIC Azure. Le basculement DNS **doit précéder** les jointures au domaine.
 
 ## 2. Installer Exchange SE et créer les boîtes
 
