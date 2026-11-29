@@ -17,7 +17,7 @@ $ou = "OU=DemoUsers,$((Get-ADDomain).DistinguishedName)"
 $policy = Get-EmailAddressPolicy -Identity 'BlueDemoMailPolicy' -ErrorAction SilentlyContinue
 if (-not $policy) {
   New-EmailAddressPolicy -Name 'BlueDemoMailPolicy' -RecipientContainer $ou -IncludedRecipients MailboxUsers -Priority 1 -EnabledEmailAddressTemplates "SMTP:%m@$($c.mailDomain)" | Out-Null
-} elseif ($policy.EnabledEmailAddressTemplates -notcontains "SMTP:%m@$($c.mailDomain)") {
+} elseif (@($policy.EnabledEmailAddressTemplates | ForEach-Object { $_.ToString() } | Where-Object { $_ -ieq "SMTP:%m@$($c.mailDomain)" }).Count -ne 1) {
   throw 'Stratégie BlueDemoMailPolicy existante avec un modèle inattendu : vérifier avant modification.'
 }
 $ews = Get-WebServicesVirtualDirectory -Server $env:COMPUTERNAME | Where-Object { $_.Identity -like '*Default Web Site*' }
