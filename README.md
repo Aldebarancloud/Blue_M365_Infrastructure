@@ -26,6 +26,12 @@ Les VM sont privées au départ ; EXCH01 reçoit une IP entrante **seulement apr
 4. Copier `config/lab.example.json` en `config/lab.json` et renseigner `azure.subscriptionId`, `mailDomain` (domaine vérifié), `adDomain` (exemple `ad.demo.example.com`), `publicDns.mailHost`, `publicDns.autodiscoverHost`, le **MX exact fourni par Microsoft 365** dans `publicDns.m365MxTarget`, et la région. `azure.prefix` accepte 2 à 12 caractères minuscules/chiffres. Le JSON n'inclut aucun secret et est ignoré par Git. Les IP des VM doivent être entre `10.42.0.4` et `.254` et distinctes.
 5. **Vérifier le type d'abonnement Azure** : le SMTP sortant TCP 25 est bloqué sur la plupart des abonnements hors Enterprise Agreement/MCA-E et certains Dev/Test exemptés. Si `Test-NetConnection <MX Microsoft 365> -Port 25` échoue depuis EXCH01, le scénario **Full** ne fonctionnera pas tel quel. Obtenir une exemption éligible ou concevoir un relais SMTP compatible avec le transport hybride avant d'activer la publication ; voir [restrictions SMTP Azure](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-network/troubleshoot-outbound-smtp-connectivity).
 
+### Domaine OVHcloud pour ce lab
+
+Si le domaine OVHcloud sert déjà à une messagerie, utiliser un **sous-domaine dédié**, par exemple `demo.example.com`, comme `mailDomain` et domaine vérifié dans Microsoft 365. Dans la zone publique `example.com` hébergée chez OVHcloud, les noms à renseigner sont alors `demo` (MX, TXT de vérification et SPF), `mail.demo` (A) et `autodiscover.demo` (A puis CNAME). Laisser les MX et Autodiscover du domaine principal inchangés. `adDomain` peut être `ad.demo.example.com` ; sa zone **interne** est hébergée par DC01 et n'a pas besoin d'être publiée chez OVHcloud. Vérifier d'abord que les serveurs DNS **autoritaires** du domaine utilisent OVHcloud ; si la zone publique est déléguée ailleurs, éditer cet autre fournisseur. Voir [éditer une zone DNS OVHcloud](https://docs.ovhcloud.com/fr/guides/web-cloud/domains/dns-zone-edit).
+
+Si l'on souhaite héberger aussi la **zone publique** soi-même, il faut des serveurs DNS autoritaires publics et une délégation depuis le registrar ; cette option n'est pas créée par le lab. Le contrôleur de domaine DC01 ne doit servir que la zone DNS AD interne. Le nom réel du domaine et la cible MX propre au tenant restent à reporter dans `lab.json` avant déploiement.
+
 ## 0. Déployer Azure
 
 Depuis PowerShell 7 sur le poste Windows :
