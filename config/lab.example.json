@@ -1,0 +1,29 @@
+{
+  "azure": {
+    "subscriptionId": "00000000-0000-0000-0000-000000000000",
+    "resourceGroup": "rg-blue-m365-demo",
+    "location": "francecentral",
+    "prefix": "bluedemo",
+    "adminUsername": "labadmin",
+    "domainDnsReady": false,
+    "exchangeIngressEnabled": false,
+    "exchangeVmSize": "Standard_E16ds_v5"
+  },
+  "adDomain": "ad.demo.les2minutesducloud.com",
+  "netbiosName": "BLUEDEMO",
+  "mailDomain": "demo.les2minutesducloud.com",
+  "exchangeOrganization": "BlueDemo",
+  "exchangeDatabase": "DemoDB",
+  "dcIp": "10.42.0.10",
+  "connectIp": "10.42.0.20",
+  "exchangeIp": "10.42.0.30",
+  "publicDns": {
+    "authoritativeZone": "les2minutesducloud.com",
+    "mailHost": "mail.demo.les2minutesducloud.com",
+    "autodiscoverHost": "autodiscover.demo.les2minutesducloud.com",
+    "m365MxTarget": "",
+    "ttlSeconds": 300
+  },
+  "demoOusCsv": "config/demo-ous.example.csv",
+  "demoUsersCsv": "config/demo-users.example.csv"
+}

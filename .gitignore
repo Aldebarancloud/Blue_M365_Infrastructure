@@ -1,0 +1,17 @@
+config/lab.json
+config/demo-ous.csv
+config/demo-users.csv
+*.iso
+*.pfx
+*.cer
+*.key
+*.publishsettings
+*.log
+infra/*.parameters.json
+**/.terraform/
+**/.terraform.lock.hcl
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.tfvars.json
+**/*.tfplan
