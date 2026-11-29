@@ -1,4 +1,6 @@
 config/lab.json
+config/demo-ous.csv
+config/demo-users.csv
 *.iso
 *.pfx
 *.cer

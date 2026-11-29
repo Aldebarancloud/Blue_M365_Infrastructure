@@ -24,12 +24,9 @@ $ews = Get-WebServicesVirtualDirectory -Server $env:COMPUTERNAME | Where-Object 
 if (@($ews).Count -ne 1) { throw 'Répertoire virtuel EWS ambigu.' }
 if (-not $ews.MRSProxyEnabled) { Set-WebServicesVirtualDirectory -Identity $ews.Identity -MRSProxyEnabled $true }
 
-# Modern Hybrid Agent: Microsoft requires Extended Protection OFF on Front-End EWS.
-# Restrict this exception to the single Front-End EWS directory; leave all others intact.
+# Classic Full Hybrid uses public EWS. Keep Extended Protection on Front-End EWS.
 Import-Module WebAdministration
 $iisArgs = @{ PSPath = 'MACHINE/WEBROOT/APPHOST'; Location = 'Default Web Site/EWS'; Filter = 'system.webServer/security/authentication/windowsAuthentication/extendedProtection'; Name = 'tokenChecking' }
 $ep = Get-WebConfigurationProperty @iisArgs
-if ([string]$ep.Value -ne 'None') { Set-WebConfigurationProperty @iisArgs -Value 'None' }
-$ep = Get-WebConfigurationProperty @iisArgs
-if ([string]$ep.Value -ne 'None') { throw 'Extended Protection Front-End EWS non désactivée : consulter la documentation Microsoft.' }
+if ([string]$ep.Value -notin @('Allow','Require')) { throw 'Extended Protection Front-End EWS désactivée : appliquer la configuration officielle Microsoft et HealthChecker avant publication HTTPS.' }
 Write-Host "Exchange prêt pour HCW : base=$($db.Name), MRSProxy=$((Get-WebServicesVirtualDirectory -Identity $ews.Identity).MRSProxyEnabled), EWS Front-End EP=$($ep.Value)"

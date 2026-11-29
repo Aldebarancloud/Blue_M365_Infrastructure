@@ -3,11 +3,20 @@
 param([string]$ConfigPath = (Join-Path $PSScriptRoot '..\config\lab.json'))
 $ErrorActionPreference = 'Stop'
 $c = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
+. (Join-Path $PSScriptRoot 'Lab-Config.ps1')
+$demoUsers = @(Get-LabDemoUsers -Config $c -ConfigPath $ConfigPath)
 if ($env:COMPUTERNAME -ne 'SYNC01') { throw 'À exécuter sur SYNC01.' }
 if ((Get-CimInstance Win32_ComputerSystem).Domain -ne $c.adDomain) { throw 'SYNC01 doit être joint au domaine.' }
 Import-Module ActiveDirectory
 $ou = "OU=DemoUsers,$((Get-ADDomain).DistinguishedName)"
-Get-ADUser -SearchBase $ou -Filter * -Properties UserPrincipalName | Select-Object Name,UserPrincipalName
+$found = @(Get-ADUser -SearchBase $ou -SearchScope Subtree -Filter * -Properties UserPrincipalName,Enabled | Select-Object Name,SamAccountName,UserPrincipalName,Enabled,DistinguishedName)
+foreach ($item in $demoUsers) {
+  $expectedDn = "OU=$($item.OuName),$ou"
+  if (-not ($found | Where-Object { $_.SamAccountName -eq $item.Alias -and $_.Enabled -and $_.DistinguishedName -like "*,$expectedDn" })) {
+    throw "Compte $($item.Alias) absent ou non activé dans l'OU métier $($item.OuName)."
+  }
+}
+$found | Select-Object Name,SamAccountName,UserPrincipalName,Enabled
 foreach ($hostName in @('EXCH01.' + $c.adDomain, 'login.microsoftonline.com', 'graph.microsoft.com')) {
   if (-not (Test-NetConnection -ComputerName $hostName -Port 443 -InformationLevel Quiet)) { throw "HTTPS indisponible vers $hostName" }
 }

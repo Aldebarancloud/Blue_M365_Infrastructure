@@ -14,6 +14,15 @@ jobs:
         shell: pwsh
         run: |
           Get-Content config/lab.example.json -Raw | ConvertFrom-Json | Out-Null
+          . ./scripts/Lab-Config.ps1
+          $demo = @(Get-LabDemoUsers -Config (Get-Content config/lab.example.json -Raw | ConvertFrom-Json) -ConfigPath config/lab.example.json)
+          if ($demo.Count -lt 3) { throw 'Au moins trois utilisateurs de démo attendus dans les OU métier.' }
+          . ./scripts/Lab-Password.ps1
+          $generated = @(1..3 | ForEach-Object { New-LabPassword })
+          if (@($generated | Select-Object -Unique).Count -ne 3) { throw 'Mots de passe dupliqués.' }
+          foreach ($secret in $generated) {
+            if ($secret.Length -ne 24 -or $secret -cnotmatch '[a-z]' -or $secret -cnotmatch '[A-Z]' -or $secret -notmatch '[0-9]' -or $secret -notmatch '[\W_]') { throw 'Mot de passe généré incompatible avec la politique du lab.' }
+          }
           $bad = 0
           Get-ChildItem scripts -Filter *.ps1 | ForEach-Object {
             $tokens = $null

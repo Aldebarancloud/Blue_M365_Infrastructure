@@ -4,20 +4,22 @@
 param(
   [Parameter(Mandatory)][string]$AdminUpn,
   [Parameter(Mandatory)][string]$CoexistenceDomain,
+  [string]$EndpointIdentity,
   [string]$UserAlias = 'alice',
   [string]$BatchName = 'BlueDemo-Alice',
   [string]$ConfigPath = (Join-Path $PSScriptRoot '..\config\lab.json')
 )
 $ErrorActionPreference = 'Stop'
 $c = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
-if ($UserAlias -notin $c.demoUsers) { throw 'Utilisateur absent de demoUsers.' }
+. (Join-Path $PSScriptRoot 'Lab-Config.ps1')
+if ($UserAlias -notin @((Get-LabDemoUsers -Config $c -ConfigPath $ConfigPath) | ForEach-Object Alias)) { throw 'Utilisateur absent de demo-users.csv.' }
 if ($CoexistenceDomain -notmatch '^[a-z0-9-]+\.mail\.onmicrosoft\.com$') { throw 'Utiliser le domaine de coexistence affiché par HCW, par exemple tenant.mail.onmicrosoft.com.' }
 if (-not (Get-Module -ListAvailable ExchangeOnlineManagement)) { throw 'Installer le module ExchangeOnlineManagement depuis PSGallery, puis relancer.' }
 Import-Module ExchangeOnlineManagement
 Connect-ExchangeOnline -UserPrincipalName $AdminUpn -ShowBanner:$false
 try {
-  $endpoints = @(Get-MigrationEndpoint | Where-Object { $_.EndpointType -eq 'ExchangeRemoteMove' -and $_.RemoteServer -like '*.resource.mailboxmigration.his.msappproxy.net' })
-  if ($endpoints.Count -ne 1) { throw 'HCW Modern doit produire un seul endpoint ExchangeRemoteMove Hybrid Agent. Vérifier HCW.' }
+  $endpoints = @(Get-MigrationEndpoint | Where-Object { $_.EndpointType -eq 'ExchangeRemoteMove' -and (-not $EndpointIdentity -or $_.Identity.ToString() -eq $EndpointIdentity) })
+  if ($endpoints.Count -ne 1) { throw 'Sélectionner un seul endpoint ExchangeRemoteMove créé par HCW Classic Full (utiliser -EndpointIdentity si plusieurs). Vérifier HCW.' }
   $mail = "$UserAlias@$($c.mailDomain)"
   $recipient = Get-Recipient -Identity $mail -ErrorAction Stop
   if ($recipient.RecipientTypeDetails -ne 'MailUser') { throw "$mail doit être synchronisé comme MailUser dans Exchange Online avant la migration (type: $($recipient.RecipientTypeDetails))." }

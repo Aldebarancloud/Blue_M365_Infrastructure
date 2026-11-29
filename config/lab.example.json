@@ -18,10 +18,12 @@
   "connectIp": "10.42.0.20",
   "exchangeIp": "10.42.0.30",
   "publicDns": {
+    "authoritativeZone": "les2minutesducloud.com",
     "mailHost": "mail.demo.les2minutesducloud.com",
     "autodiscoverHost": "autodiscover.demo.les2minutesducloud.com",
     "m365MxTarget": "",
     "ttlSeconds": 300
   },
-  "demoUsers": ["alice", "bob"]
+  "demoOusCsv": "config/demo-ous.example.csv",
+  "demoUsersCsv": "config/demo-users.example.csv"
 }
