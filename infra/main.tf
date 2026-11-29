@@ -19,9 +19,18 @@ variable "resource_group" { type = string }
 variable "location" { type = string }
 variable "prefix" { type = string }
 variable "admin_username" { type = string }
-variable "dc_admin_password" { type = string; sensitive = true }
-variable "sync_admin_password" { type = string; sensitive = true }
-variable "exchange_admin_password" { type = string; sensitive = true }
+variable "dc_admin_password" {
+  type      = string
+  sensitive = true
+}
+variable "sync_admin_password" {
+  type      = string
+  sensitive = true
+}
+variable "exchange_admin_password" {
+  type      = string
+  sensitive = true
+}
 variable "dc_ip" { type = string }
 variable "connect_ip" { type = string }
 variable "exchange_ip" { type = string }
@@ -31,9 +40,14 @@ variable "exchange_ingress_enabled" { type = bool }
 
 locals {
   servers = {
-    DC01 = { ip = var.dc_ip, size = "Standard_D2s_v5", os_gb = 128, password = var.dc_admin_password }
-    SYNC01 = { ip = var.connect_ip, size = "Standard_D2s_v5", os_gb = 128, password = var.sync_admin_password }
-    EXCH01 = { ip = var.exchange_ip, size = var.exchange_vm_size, os_gb = 256, password = var.exchange_admin_password }
+    DC01 = { ip = var.dc_ip, size = "Standard_D2s_v5", os_gb = 128 }
+    SYNC01 = { ip = var.connect_ip, size = "Standard_D2s_v5", os_gb = 128 }
+    EXCH01 = { ip = var.exchange_ip, size = var.exchange_vm_size, os_gb = 256 }
+  }
+  passwords = {
+    DC01 = var.dc_admin_password
+    SYNC01 = var.sync_admin_password
+    EXCH01 = var.exchange_admin_password
   }
 }
 
@@ -196,7 +210,7 @@ resource "azurerm_windows_virtual_machine" "servers" {
   resource_group_name = azurerm_resource_group.lab.name
   size                = each.value.size
   admin_username      = var.admin_username
-  admin_password      = each.value.password
+  admin_password      = local.passwords[each.key]
   network_interface_ids = [azurerm_network_interface.servers[each.key].id]
   provision_vm_agent  = true
   automatic_updates_enabled = true
