@@ -4,6 +4,7 @@ param([string]$ConfigPath = (Join-Path $PSScriptRoot '..\config\lab.json'),[swit
 $ErrorActionPreference = 'Stop'
 $config = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
 . (Join-Path $PSScriptRoot 'Lab-Config.ps1')
+if ($config.demoOusCsv -like '*.example.csv' -or $config.demoUsersCsv -like '*.example.csv') { throw 'Lancer New-LabConfig.ps1 pour créer les CSV de travail avant le déploiement.' }
 $null = @(Get-LabDemoUsers -Config $config -ConfigPath $ConfigPath)
 if ($config.azure.subscriptionId -eq '00000000-0000-0000-0000-000000000000') { throw 'Renseigner azure.subscriptionId dans config/lab.json.' }
 if ($config.mailDomain -like '*.example.com' -or $config.adDomain -like '*.example.com') { throw 'Remplacer les domaines example.com par les domaines réels.' }
