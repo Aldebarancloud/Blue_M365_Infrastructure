@@ -160,7 +160,7 @@ resource bastion 'Microsoft.Network/bastionHosts@2023-11-01' = {
   }
 }
 
-resource nics 'Microsoft.Network/networkInterfaces@2023-11-01' = [for server in servers: {
+resource nics 'Microsoft.Network/networkInterfaces@2023-11-01' = [for (server, i) in servers: {
   name: '${prefix}-${server.name}-nic'
   location: location
   properties: {
@@ -174,7 +174,6 @@ resource nics 'Microsoft.Network/networkInterfaces@2023-11-01' = [for server in 
       }
     }]
   }
-  dependsOn: [vnet]
 }]
 
 resource vms 'Microsoft.Compute/virtualMachines@2023-09-01' = [for (server, i) in servers: {
@@ -219,7 +218,7 @@ resource vms 'Microsoft.Compute/virtualMachines@2023-09-01' = [for (server, i) i
   }
 }]
 
-output vmNames array = [for server in servers: '${prefix}-${server.name}']
+output vmNames array = ['${prefix}-DC01', '${prefix}-SYNC01', '${prefix}-EXCH01']
 output privateIPs object = { dc: dcIp, connect: connectIp, exchange: exchangeIp }
 output bastionName string = bastion.name
 output natPublicIp string = natPip.properties.ipAddress
