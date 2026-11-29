@@ -59,7 +59,7 @@ Le script refuse un disque non vierge ou de taille inattendue. Il place le pagef
 .\scripts\05-Create-Demo-Mailboxes.ps1
 ```
 
-`04` active MRSProxy et adapte **seulement EWS frontal** pour Extended Protection, comme exigé avec le Hybrid Agent. Recontrôler après toute mise à jour Exchange. `05` crée les comptes et boîtes `alice` et `bob` dans `DemoUsers`, sous le domaine SMTP vérifié. Si Setup échoue, consulter `C:\ExchangeSetupLogs`.
+`04` active MRSProxy et adapte **seulement EWS frontal** pour Extended Protection, comme exigé avec le Hybrid Agent. Vérifier le niveau SU/HU avec [Exchange HealthChecker](https://learn.microsoft.com/en-us/exchange/new-features/build-numbers-and-release-dates) : `Get-ExchangeServer` ne l'indique pas. Recontrôler EWS après toute mise à jour Exchange. `05` crée les comptes et boîtes `alice` et `bob` dans `DemoUsers`, sous le domaine SMTP vérifié. Si Setup échoue, consulter `C:\ExchangeSetupLogs`.
 
 ## 3. Entra Connect Sync sur SYNC01
 
