@@ -25,11 +25,13 @@ if ($InitializeDataDisk) {
 }
 $data = Get-Volume -DriveLetter E -ErrorAction SilentlyContinue
 if (-not $data -or $data.FileSystem -ne 'NTFS' -or $data.Size -lt 200GB) { throw 'Préparer le disque Premium LUN 0 en E: (-InitializeDataDisk -DataDiskNumber N).' }
-$features = Install-WindowsFeature Server-Media-Foundation,RSAT-ADDS
+$features = Install-WindowsFeature Server-Media-Foundation,RSAT-ADDS,Web-Server
 if ($features.RestartNeeded -eq 'Yes') { throw 'Redémarrer EXCH01 puis relancer ce script.' }
 # Exchange Setup installs the remaining Windows features with /InstallWindowsComponents.
 $vc = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match 'Visual C\+\+ 201[23].*Redistributable.*\(x64\)' }
 foreach ($year in '2012','2013') { if (-not ($vc | Where-Object DisplayName -Match $year)) { throw "Installer Microsoft Visual C++ $year Redistributable (x64) depuis la page Microsoft officielle." } }
+$rewrite = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -Match 'IIS URL Rewrite Module 2'
+if (-not $rewrite) { throw 'Installer IIS URL Rewrite Module 2.1 x64 depuis Microsoft avant Exchange Setup, puis relancer.' }
 $ucma = Join-Path $MediaPath 'UCMARedist\UCMARunTimeSetup.exe'
 if (-not (Test-Path -LiteralPath $ucma)) { throw 'UCMA absent du média Exchange.' }
 if (-not (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -Match 'Unified Communications Managed API 4.0')) {

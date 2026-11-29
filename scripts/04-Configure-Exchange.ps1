@@ -13,6 +13,13 @@ if ($db.EdbFilePath.PathName -notlike 'E:\Exchange\DB\*') { throw 'La base Excha
 if (-not (Get-AcceptedDomain | Where-Object { $_.DomainName.ToString() -eq $c.mailDomain })) {
   New-AcceptedDomain -Name 'DemoMailDomain' -DomainName $c.mailDomain -DomainType Authoritative | Out-Null
 }
+$ou = "OU=DemoUsers,$((Get-ADDomain).DistinguishedName)"
+$policy = Get-EmailAddressPolicy -Identity 'BlueDemoMailPolicy' -ErrorAction SilentlyContinue
+if (-not $policy) {
+  New-EmailAddressPolicy -Name 'BlueDemoMailPolicy' -RecipientContainer $ou -IncludedRecipients MailboxUsers -Priority 1 -EnabledEmailAddressTemplates "SMTP:%m@$($c.mailDomain)" | Out-Null
+} elseif ($policy.EnabledEmailAddressTemplates -notcontains "SMTP:%m@$($c.mailDomain)") {
+  throw 'Stratégie BlueDemoMailPolicy existante avec un modèle inattendu : vérifier avant modification.'
+}
 $ews = Get-WebServicesVirtualDirectory -Server $env:COMPUTERNAME | Where-Object { $_.Identity -like '*Default Web Site*' }
 if (@($ews).Count -ne 1) { throw 'Répertoire virtuel EWS ambigu.' }
 if (-not $ews.MRSProxyEnabled) { Set-WebServicesVirtualDirectory -Identity $ews.Identity -MRSProxyEnabled $true }

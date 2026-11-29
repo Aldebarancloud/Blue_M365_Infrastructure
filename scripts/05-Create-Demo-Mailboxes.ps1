@@ -19,6 +19,10 @@ foreach ($alias in $c.demoUsers) {
     throw "L'alias $alias existe hors de l'OU du lab : arrêt pour éviter toute modification accidentelle."
   }
   if (-not (Get-Mailbox -Identity $alias -ErrorAction SilentlyContinue)) { Enable-Mailbox -Identity $alias -Database $c.exchangeDatabase | Out-Null }
-  Set-Mailbox -Identity $alias -EmailAddressPolicyEnabled $false -PrimarySmtpAddress $upn
   Write-Host "Boîte créée/vérifiée : $upn"
+}
+Update-EmailAddressPolicy -Identity 'BlueDemoMailPolicy'
+foreach ($alias in $c.demoUsers) {
+  $mail = Get-Mailbox -Identity $alias
+  if ($mail.PrimarySmtpAddress.ToString() -ne "$alias@$($c.mailDomain)" -or -not $mail.EmailAddressPolicyEnabled) { throw "Stratégie de messagerie non appliquée à $alias." }
 }

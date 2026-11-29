@@ -21,6 +21,8 @@ try {
   $mail = "$UserAlias@$($c.mailDomain)"
   $recipient = Get-Recipient -Identity $mail -ErrorAction Stop
   if ($recipient.RecipientTypeDetails -ne 'MailUser') { throw "$mail doit être synchronisé comme MailUser dans Exchange Online avant la migration (type: $($recipient.RecipientTypeDetails))." }
+  $proxy = "smtp:$UserAlias@$CoexistenceDomain"
+  if (@($recipient.EmailAddresses | Where-Object { $_.ToString().ToLowerInvariant() -eq $proxy.ToLowerInvariant() }).Count -ne 1) { throw "Proxy $proxy absent côté Exchange Online. Appliquer la stratégie HCW sur EXCH01 puis synchroniser Entra avant la migration." }
   if (Get-MigrationBatch -Identity $BatchName -ErrorAction SilentlyContinue) { throw "Lot $BatchName existant : contrôler son statut avant toute relance." }
   $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes("EmailAddress`r`n$mail`r`n")
   $batch = New-MigrationBatch -Name $BatchName -SourceEndpoint $endpoints[0].Identity -TargetDeliveryDomain $CoexistenceDomain -CSVData $bytes

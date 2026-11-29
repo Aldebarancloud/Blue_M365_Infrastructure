@@ -1,8 +1,8 @@
 # Blue M365 Infrastructure — démo Exchange vers Microsoft 365
 
-Ce laboratoire déploie trois VM Windows Server 2022 dans Azure, installe Active Directory, Exchange Server Subscription Edition (SE) et Microsoft Entra Connect Sync, puis fait une **démo du Hybrid Configuration Wizard (HCW)** avec le Hybrid Agent et une migration de boîte aux lettres. Les authentifications des assistants Microsoft restent interactives. Aucun mot de passe ni média Exchange n'est versionné.
+Ce laboratoire déploie trois VM Windows Server 2022 dans Azure, installe Active Directory, Exchange Server Subscription Edition (SE) et Microsoft Entra Connect Sync, puis fait une **démo du Hybrid Configuration Wizard (HCW)** avec coexistence SMTP et migration des boîtes. Les authentifications des assistants Microsoft restent interactives. Aucun mot de passe ni média Exchange n'est versionné.
 
-> **Scénario** : un domaine AD, un tenant Microsoft 365 commercial et **Modern Minimal Hybrid**. Ce mode déploie HCW, l'endpoint de migration et le déplacement MRS. Les connecteurs SMTP et la coexistence complète (free/busy) exigent une extension décrite plus bas.
+> **Scénario demandé** : **Modern Full Hybrid**. Le DNS public MX/Autodiscover reste dirigé vers Exchange pendant la migration, les boîtes locales et cloud coexistent, puis les enregistrements publics basculent vers Microsoft 365 après vérification. Le **DNS AD interne demeure sur DC01** : changer le MX ne remplace pas Active Directory ni Entra Connect. La publication Exchange et la bascule DNS sont des étapes distinctes et explicites.
 
 ## Architecture
 
@@ -12,17 +12,19 @@ Ce laboratoire déploie trois VM Windows Server 2022 dans Azure, installe Active
 | SYNC01 | Entra Connect, HCW et Hybrid Agent | `10.42.0.20`, `Standard_D2s_v5` |
 | EXCH01 | Exchange SE, disque de données Premium | `10.42.0.30`, `Standard_E16ds_v5` (128 Gio RAM) |
 | VNet | `10.42.0.0/16` ; serveur `10.42.0.0/24` | DNS Azure au départ, puis DC01 après promotion |
-| Azure Bastion Basic | Accès RDP par portail Azure | IP publique sur Bastion seulement |
-| NAT Gateway | Sortie HTTPS explicite | IP publique de sortie |
+| Azure Bastion Basic | Accès RDP par portail Azure | IP publique Bastion |
+| NAT Gateway | Sortie HTTPS/SMTP si autorisée par Azure | IP publique **sortante** |
+| IP publique Exchange (après préparation) | HTTPS 443 et SMTP 25 entrants | créée par `Enable-Exchange-Ingress.ps1` |
 
-Les VM n'ont pas d'IP publique. Les disques système sont `Premium_LRS` ; la base et ses journaux sont sur le disque Exchange Premium de 256 Gio, monté en `E:`. Le disque temporaire Azure `D:` n'héberge aucune donnée Exchange. La file de transport et le pagefile sont sur le disque système Premium. La recommandation mémoire Microsoft pour le rôle Mailbox est 128 Gio : vérifier quota et **coûts** (trois VM, Bastion, NAT, disques) avant le lancement. Arrêter les VM n'arrête pas la facturation des disques, du NAT ni de Bastion.
+Les VM sont privées au départ ; EXCH01 reçoit une IP entrante **seulement après installation, mises à jour et certificat**. L'IP sortante du NAT est **différente** de l'IP entrante Exchange. Les disques système sont `Premium_LRS` ; base et journaux Exchange sont sur le disque Premium de 256 Gio en `E:`. Le temporaire Azure `D:` n'héberge aucune donnée Exchange. La file de transport et le pagefile sont sur le disque système Premium. La recommandation mémoire Mailbox est 128 Gio : vérifier quota et **coûts** (trois VM, Bastion, NAT, IP et disques). Arrêter les VM n'arrête pas la facturation des ressources réseau et des disques.
 
 ## Préparation
 
 1. Sur un **poste Windows**, installer PowerShell 7, Azure CLI avec Bicep, et lancer `az login`. Disposer des droits de création Azure et du quota VM en `francecentral`.
-2. Prévoir un tenant Microsoft 365 **commercial**, un domaine SMTP public contrôlé et **vérifié dans le tenant**, des droits Global Administrator pour le premier HCW, un compte Exchange Organization Management, et les licences Microsoft applicables. Utiliser un tenant/une forêt de **démo dédiés** sans comptes `alice`/`bob` déjà synchronisés.
+2. Prévoir un tenant Microsoft 365 **commercial**, un domaine SMTP public contrôlé et **vérifié dans le tenant**, un fournisseur DNS où modifier les enregistrements, un certificat public tiers dont les SAN couvrent `mail.<domaine>` et `autodiscover.<domaine>`, des droits Global Administrator pour le premier HCW, un compte Exchange Organization Management, et les licences Microsoft applicables. Utiliser un tenant/une forêt de **démo dédiés** sans comptes `alice`/`bob` déjà synchronisés.
 3. Se procurer l'ISO Exchange SE et les derniers SU/HU Microsoft ; installer les redistribuables Visual C++ 2012 et 2013 x64 sur EXCH01. Le [tableau officiel des builds](https://learn.microsoft.com/en-us/exchange/new-features/build-numbers-and-release-dates) indique `15.2.2562.57` pour Nov26SU au 29 novembre 2026. Télécharger Entra Connect Sync depuis **Microsoft Entra admin center**.
-4. Copier `config/lab.example.json` en `config/lab.json` et renseigner au moins `azure.subscriptionId`, `mailDomain` (domaine vérifié), `adDomain` (exemple `ad.demo.example.com`), les noms et la région. `azure.prefix` accepte 2 à 12 caractères minuscules/chiffres. Le JSON n'inclut aucun secret et est ignoré par Git. La plage `10.42.0.0/16` est fixée dans le Bicep et dans les gardes du script de déploiement.
+4. Copier `config/lab.example.json` en `config/lab.json` et renseigner `azure.subscriptionId`, `mailDomain` (domaine vérifié), `adDomain` (exemple `ad.demo.example.com`), `publicDns.mailHost`, `publicDns.autodiscoverHost`, le **MX exact fourni par Microsoft 365** dans `publicDns.m365MxTarget`, et la région. `azure.prefix` accepte 2 à 12 caractères minuscules/chiffres. Le JSON n'inclut aucun secret et est ignoré par Git. Les IP des VM doivent être entre `10.42.0.4` et `.254` et distinctes.
+5. **Vérifier le type d'abonnement Azure** : le SMTP sortant TCP 25 est bloqué sur la plupart des abonnements hors Enterprise Agreement/MCA-E et certains Dev/Test exemptés. Si `Test-NetConnection <MX Microsoft 365> -Port 25` échoue depuis EXCH01, le scénario **Full** ne fonctionnera pas tel quel. Obtenir une exemption éligible ou concevoir un relais SMTP compatible avec le transport hybride avant d'activer la publication ; voir [restrictions SMTP Azure](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-network/troubleshoot-outbound-smtp-connectivity).
 
 ## 0. Déployer Azure
 
@@ -35,7 +37,7 @@ az login
 pwsh -File .\scripts\Deploy-Lab.ps1
 ```
 
-Le mot de passe administrateur local est demandé à l'exécution ; le script écrit un fichier temporaire à ACL restreinte et le supprime après le déploiement. Les opérations Azure sont **facturables**. Le DNS Azure initial permet de récupérer le code sur **DC01 avant sa promotion**, puis sur les autres VM, via Bastion. Télécharger l'archive de la branche publique :
+Le script demande **trois mots de passe administrateur distincts**, en vérifie la complexité, écrit un fichier temporaire à ACL restreinte et le supprime après le déploiement. Les opérations Azure sont **facturables**. Le DNS Azure initial permet de récupérer le code sur **DC01 avant sa promotion**, puis sur les autres VM, via Bastion. Télécharger l'archive de la branche publique :
 
 ```powershell
 $url = 'https://github.com/Aldebarancloud/Blue_M365_Infrastructure/archive/refs/heads/feature/exchange-se-hcw-demo.zip'
@@ -46,7 +48,7 @@ Copy-Item .\config\lab.example.json .\config\lab.json
 # Copier les mêmes valeurs de config/lab.json du poste Windows dans ce fichier local.
 ```
 
-Les scripts `01` à `06` se lancent dans **Windows PowerShell 5.1 élevé** sur la VM désignée. Après fusion de la PR, utiliser la branche `main` dans l'URL de l'archive ; garder la même version de code sur les trois VM.
+Les scripts invités se lancent dans **Windows PowerShell 5.1 élevé** sur la VM désignée ; les scripts Azure tournent dans PowerShell 7 sur le poste. Après fusion de la PR, utiliser la branche `main` dans l'URL de l'archive ; garder la même version de code sur les trois VM.
 
 ## 1. AD et jointure
 
@@ -60,7 +62,7 @@ Le script bascule le VNet vers le DNS de DC01 et met `azure.domainDnsReady` à `
 
 ## 2. Installer Exchange SE et créer les boîtes
 
-Sur **EXCH01**, mettre à jour Windows, installer les deux redistribuables Visual C++ x64 officiels, monter l'ISO Exchange sur une lettre **autre que D: et E:** (par exemple G:). Avec un compte AD **Schema Admins + Enterprise Admins**, identifier le disque de données **neuf de 256 Gio (LUN 0)** avant de le formater :
+Sur **EXCH01**, mettre à jour Windows, installer les deux redistribuables Visual C++ x64 officiels, monter l'ISO Exchange sur une lettre **autre que D: et E:** (par exemple G:). Le script installe le rôle IIS et s'arrête si le module **[IIS URL Rewrite 2.1 x64](https://learn.microsoft.com/en-us/exchange/plan-and-deploy/deployment-ref/ms-exch-setupreadiness-iisurlrewritenotinstalled)** manque : installer alors le module depuis Microsoft et relancer. Avec un compte AD **Schema Admins + Enterprise Admins**, identifier le disque de données **neuf de 256 Gio (LUN 0)** avant de le formater :
 
 ```powershell
 Get-Disk | Format-Table Number,FriendlyName,Size,PartitionStyle,Location
@@ -76,7 +78,38 @@ Le script refuse un disque non vierge ou de taille inattendue. Il place le pagef
 .\scripts\05-Create-Demo-Mailboxes.ps1
 ```
 
-`04` active MRSProxy et adapte **seulement EWS frontal** pour Extended Protection, comme exigé avec le Hybrid Agent. Vérifier le niveau SU/HU avec [Exchange HealthChecker](https://learn.microsoft.com/en-us/exchange/new-features/build-numbers-and-release-dates) : `Get-ExchangeServer` ne l'indique pas. Recontrôler EWS après toute mise à jour Exchange. `05` crée les comptes et boîtes `alice` et `bob` dans `DemoUsers`, sous le domaine SMTP vérifié. Si Setup échoue, consulter `C:\ExchangeSetupLogs`.
+`04` crée une **stratégie d'adresses active** pour `DemoUsers`, active MRSProxy et adapte **seulement EWS frontal** pour Extended Protection, comme exigé avec le Hybrid Agent. HCW ajoutera à cette stratégie l'adresse secondaire de coexistence. Vérifier le niveau SU/HU avec [Exchange HealthChecker](https://learn.microsoft.com/en-us/exchange/new-features/build-numbers-and-release-dates) : `Get-ExchangeServer` ne l'indique pas. Recontrôler EWS après toute mise à jour Exchange. `05` crée les comptes et boîtes `alice` et `bob` dans `DemoUsers`, sous le domaine SMTP vérifié. Si Setup échoue, consulter `C:\ExchangeSetupLogs`.
+
+### 2 bis. Préparer DNS et publication Exchange
+
+Dans l'EMS sur **EXCH01**, importer le certificat public PFX (transfert privé, jamais via Git), vérifier le SAN, affecter IIS/SMTP, définir les URL et **tester SMTP sortant 25** vers le MX de Microsoft 365 :
+
+```powershell
+.\scripts\Prepare-Full-Hybrid.ps1 -PfxPath 'C:\Certs\hybrid-demo.pfx'
+```
+
+Sur **DC01**, créer seulement deux zones DNS internes d'hôte, `mail.<domaine>` et `autodiscover.<domaine>`, pointant vers l'IP **privée** d'EXCH01, sans masquer l'ensemble de la zone publique :
+
+```powershell
+.\scripts\Prepare-Internal-Mail-Dns.ps1
+```
+
+Sur le **poste Windows**, une fois Exchange mis à jour et le certificat vérifié, publier EXCH01 en 25/443 et relever son IP publique **entrante** :
+
+```powershell
+pwsh -File .\scripts\Enable-Exchange-Ingress.ps1 -CertificateAndUpdatesVerified
+```
+
+Le script garde l'état dans `azure.exchangeIngressEnabled` pour les redéploiements Bicep. Il expose Exchange à Internet : maintenir le serveur corrigé et consulter ses journaux. L'**IP du NAT** est l'IP **sortante** ; relever les deux IP séparément dans Azure. Chez le fournisseur DNS **public**, préparer les enregistrements suivants avant HCW et conserver leurs valeurs pendant toute la migration :
+
+| Type | Nom | Valeur initiale (Exchange local) | Valeur finale (Microsoft 365) |
+| --- | --- | --- | --- |
+| A | `mail.<mailDomain>` | IP publique **entrante** EXCH01 | retirer après arrêt du service local |
+| A puis CNAME | `autodiscover.<mailDomain>` | IP publique EXCH01 ou CNAME vers `mail.<mailDomain>` | CNAME vers `autodiscover.outlook.com` |
+| MX | `<mailDomain>` | `mail.<mailDomain>` | **valeur MX exacte** affichée dans Microsoft 365 Admin Center, `*.mail.protection.outlook.com` |
+| TXT SPF | `<mailDomain>` | un seul SPF autorisant IP **NAT sortante** et `include:spf.protection.outlook.com` si ces deux chemins envoient | un seul SPF Microsoft 365 adapté aux expéditeurs restants |
+
+Choisir un TTL court (exemple 300 s) en amont et conserver les enregistrements de **vérification du domaine**. Prévoir aussi DKIM/DMARC et vérifier les chemins d'envoi réels. Le MX doit viser un **nom DNS**, pas directement une adresse IP. Tester de l'extérieur TCP 25/443, le certificat et la remise locale avant HCW Full. Le Hybrid Agent ne transporte **pas** les messages SMTP.
 
 ## 3. Entra Connect Sync sur SYNC01
 
@@ -86,18 +119,25 @@ Télécharger le MSI dans **Microsoft Entra admin center** et utiliser son assis
 .\scripts\06-Check-Sync-And-HCW.ps1
 ```
 
-## 4. Démo du Hybrid Configuration Wizard
+## 4. Démo du Hybrid Configuration Wizard (Modern Full)
 
-Sur **SYNC01**, avec un compte Exchange **Organization Management** et administrateur local, ouvrir [le téléchargement officiel HCW](https://aka.ms/hybridwizard) dans Edge et lancer la dernière version. Pour la première configuration du tenant, s'authentifier côté Microsoft 365 avec un **Global Administrator**. Vérifier HTTPS sortant (agent et services 365), HTTPS et WinRM de SYNC01 vers EXCH01.
+Sur **SYNC01**, avec un compte Exchange **Organization Management** et administrateur local, ouvrir [le téléchargement officiel HCW](https://aka.ms/hybridwizard) dans Edge et lancer la dernière version. Pour la première configuration du tenant, s'authentifier côté Microsoft 365 avec un **Global Administrator**. Vérifier HTTPS sortant (agent et services 365), HTTPS et WinRM de SYNC01 vers EXCH01, et SMTP entrant/sortant de l'organisation Exchange.
 
 1. Choisir **EXCH01** comme Exchange local et le tenant commercial comme organisation cloud ; valider les connexions.
-2. Choisir **Minimal Hybrid Configuration** et sélectionner `mailDomain` s'il est demandé.
-3. Choisir **Use Exchange Modern Hybrid Topology**. L'assistant installe et enregistre le **Hybrid Agent sur SYNC01**.
-4. Terminer par **Update** ; conserver le rapport HCW. Contrôler le service **Microsoft Hybrid Service**, `Get-MigrationEndpoint` dans Exchange Online (type `ExchangeRemoteMove`), et MRSProxy côté Exchange.
+2. Choisir **Full Hybrid Configuration** et sélectionner `mailDomain`. Garder la configuration par défaut de l'application hybride dédiée/OAuth/free-busy ; ne pas sélectionner **Centralized Mail Transport** pour cette démo.
+3. Choisir **Use Exchange Modern Hybrid Topology**. L'assistant installe et enregistre le **Hybrid Agent sur SYNC01**. Sélectionner le certificat public installé sur EXCH01 pour le transport sécurisé, puis fournir l'hôte SMTP public `mail.<mailDomain>` lorsque demandé.
+4. Terminer par **Update** ; conserver le rapport HCW. Contrôler le service **Microsoft Hybrid Service**, `Get-MigrationEndpoint` dans Exchange Online (type `ExchangeRemoteMove`), MRSProxy côté Exchange, les connecteurs de transport, et les tests mail local/cloud et free/busy.
 
-**Modern Minimal** configure le point MRS, sans connecteurs SMTP hybrides ni free/busy. Le Hybrid Agent n'achemine pas SMTP. La démo montre donc HCW et la migration, sans test d'acheminement de courriels Internet vers la boîte locale.
+Sur EXCH01 dans EMS, appliquer la stratégie enrichie par HCW aux deux boîtes, vérifier les proxys de coexistence, puis sur SYNC01 déclencher/attendre une synchronisation Delta Entra avant de lancer un lot :
 
-## 5. Migrer Alice vers Exchange Online
+```powershell
+.\scripts\Apply-HCW-Coexistence.ps1 -CoexistenceDomain 'votretenant.mail.onmicrosoft.com' # EXCH01 / EMS
+.\scripts\06-Check-Sync-And-HCW.ps1                                    # SYNC01
+```
+
+Le **MX public reste sur Exchange** durant la coexistence. HCW configure les connecteurs hybrides, mais ne change **pas** le MX. Les messages de l'extérieur arrivent donc au serveur local, puis les destinataires cloud sont acheminés par les connecteurs configurés par HCW. La publication EWS/MRS passe par le Hybrid Agent ; SMTP passe par TCP 25. Vérifier la [matrice HCW](https://learn.microsoft.com/en-us/exchange/hybrid-configuration-wizard-options) et les limites de Modern Hybrid si tu ajoutes d'autres fonctionnalités clients.
+
+## 5. Migrer Alice puis Bob vers Exchange Online
 
 Vérifier `Get-Recipient alice@<mailDomain>` = `MailUser` côté Exchange Online. HCW indique le domaine de coexistence `<tenant>.mail.onmicrosoft.com`. Sur SYNC01, avec Exchange Online PowerShell :
 
@@ -109,9 +149,41 @@ Install-Module ExchangeOnlineManagement -Scope CurrentUser
 
 Le script reprend **l'endpoint créé par HCW** ; il ne crée pas un nouvel endpoint. Au statut `Synced`, finaliser dans **Exchange Admin Center > Migration**, ou avec `Complete-MigrationBatch -Identity BlueDemo-Alice` en session Exchange Online. Relancer `08` et attribuer la licence Exchange Online après migration dans le délai indiqué par Microsoft (au plus 30 jours). Pour une démo entièrement graphique, créer le lot **Remote move migration** dans EAC après HCW.
 
-## Extension Full Hybrid
+Pendant cette première migration, laisser **Bob sur EXCH01** : vérifier les échanges entre Alice cloud et Bob local, le courrier entrant via le MX local et le free/busy. Ensuite migrer Bob, finaliser son lot et vérifier ses boîtes :
 
-Pour montrer SMTP et free/busy, il faudra préparer une configuration **Modern Full** : certificat public tiers pour le transport, DNS/autodiscover/MX adaptés, publication contrôlée de TCP 25, IP publique de transport stable, contraintes Azure de SMTP, correctifs Exchange SE récents et application hybride dédiée. Ajouter ces ressources et leurs règles explicitement : le template de base ne publie pas EXCH01. Modern Hybrid ne couvre pas tous les scénarios (notamment Hybrid Modern Authentication). Voir la [matrice des options HCW](https://learn.microsoft.com/en-us/exchange/hybrid-configuration-wizard-options).
+```powershell
+.\scripts\07-Start-Demo-Migration.ps1 -AdminUpn 'admin@votretenant.onmicrosoft.com' -CoexistenceDomain 'votretenant.mail.onmicrosoft.com' -UserAlias bob -BatchName BlueDemo-Bob
+.\scripts\08-Check-Migration.ps1 -AdminUpn 'admin@votretenant.onmicrosoft.com' -BatchName BlueDemo-Bob -UserEmail 'bob@demo.example.com'
+```
+
+## 6. Bascule MX/Autodiscover une fois toutes les boîtes en ligne
+
+Sur le **poste Windows**, lancer le contrôle de tous les utilisateurs de démo synchronisés, et afficher les DNS publics autoritatifs et les valeurs cibles :
+
+```powershell
+pwsh -File .\scripts\09-Check-Dns-Cutover.ps1 -AdminUpn 'admin@votretenant.onmicrosoft.com'
+```
+
+Quand tous les lots sont `Completed`, les licences attribuées et la remise/réception cloud testée, modifier **chez ton fournisseur DNS public** : MX vers `publicDns.m365MxTarget`, retirer l'ancien MX local, remplacer `autodiscover.<mailDomain>` par un CNAME vers `autodiscover.outlook.com`, ajuster SPF (et DKIM/DMARC). Garder le domaine vérifié. Puis :
+
+```powershell
+pwsh -File .\scripts\09-Check-Dns-Cutover.ps1 -AdminUpn 'admin@votretenant.onmicrosoft.com' -Verify
+```
+
+En cas de propagation DNS, patienter et vérifier les réponses des serveurs autoritatifs ; ne pas couper Exchange tant que l'ancien MX peut encore être utilisé. Pour les **clients internes**, sur **DC01** retirer la zone d'hôte `autodiscover.<mailDomain>` créée par le lab, puis sur **EXCH01** dans EMS vider le SCP Autodiscover, afin que les postes du domaine utilisent le CNAME Microsoft 365 :
+
+```powershell
+.\scripts\10-Finalize-Internal-Dns.ps1 -PublicCutoverVerified   # Sur DC01
+.\scripts\11-Clear-Exchange-SCP.ps1 -DnsCutoverVerified      # Sur EXCH01 / EMS
+```
+
+Après contrôle des clients, des flux et d'absence de relais SMTP local, supprimer l'exposition publique Exchange depuis le **poste Windows** :
+
+```powershell
+pwsh -File .\scripts\Disable-Exchange-Ingress.ps1 -DnsCutoverVerified
+```
+
+Le **DNS AD reste DC01** et Entra Connect continue de synchroniser les identités. La gestion des attributs Exchange des comptes synchronisés reste locale tant qu'elle n'est pas transférée par une procédure Microsoft distincte. Ne pas désinstaller le dernier Exchange en se fondant seulement sur le changement de MX.
 
 ## Vérification et nettoyage
 
