@@ -12,7 +12,7 @@ $c = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
 if ($env:COMPUTERNAME -ne 'EXCH01' -or -not (Get-CimInstance Win32_ComputerSystem).PartOfDomain) { throw 'EXCH01 doit être joint au domaine.' }
 $setup = Join-Path $MediaPath 'Setup.exe'
 if (-not (Test-Path -LiteralPath $setup)) { throw "Setup.exe introuvable : $setup" }
-if ($MediaPath -match '^[Dd]:') { throw 'D: est souvent le disque temporaire Azure. Monter l’ISO ailleurs.' }
+if ($MediaPath -match '^[Dd]:') { throw 'D: est souvent le disque temporaire Azure. Monter ISO ailleurs.' }
 if ($InitializeDataDisk) {
   if ($DataDiskNumber -lt 0) { throw 'Identifier le disque LUN 0 avec Get-Disk, puis fournir -DataDiskNumber.' }
   $disk = Get-Disk -Number $DataDiskNumber
@@ -49,7 +49,7 @@ $license = '/IAcceptExchangeServerLicenseTerms_DiagnosticDataOFF'
 if (-not (Get-ADObject -SearchBase (Get-ADRootDSE).configurationNamingContext -LDAPFilter '(objectClass=msExchOrganizationContainer)' -ErrorAction SilentlyContinue)) {
   & $setup $license '/PrepareAD' "/OrganizationName:$($c.exchangeOrganization)"
   if ($LASTEXITCODE -notin @(0,3010)) { throw "Préparation Exchange AD échouée : $LASTEXITCODE. Vérifier C:\ExchangeSetupLogs." }
-  if ($LASTEXITCODE -eq 3010) { throw 'Redémarrer et relancer avant l’installation.' }
+  if ($LASTEXITCODE -eq 3010) { throw 'Redémarrer et relancer avant installation.' }
 }
 if (Test-Path 'C:\Program Files\Microsoft\Exchange Server\V15\Bin\RemoteExchange.ps1') { Write-Host 'Exchange semble déjà installé : vérifier le build et les HU.'; return }
 & $setup $license '/Mode:Install' '/Role:Mailbox' '/InstallWindowsComponents' "/MdbName:$($c.exchangeDatabase)" "/DbFilePath:E:\Exchange\DB\$($c.exchangeDatabase).edb" '/LogFolderPath:E:\Exchange\Logs'
