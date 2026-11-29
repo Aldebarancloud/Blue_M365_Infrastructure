@@ -20,17 +20,17 @@ Les VM sont privées au départ ; EXCH01 reçoit une IP entrante **seulement apr
 
 ## Préparation
 
-1. Sur un **poste Windows**, installer PowerShell 7, Azure CLI avec Bicep, et lancer `az login`. Disposer des droits de création Azure et du quota VM en `francecentral`.
+1. Sur un **poste Windows**, installer PowerShell 7, Azure CLI et Terraform (>= 1.7), et lancer `az login`. Disposer des droits de création Azure et du quota VM en `francecentral`.
 2. Prévoir un tenant Microsoft 365 **commercial**, un domaine SMTP public contrôlé et **vérifié dans le tenant**, un fournisseur DNS où modifier les enregistrements, un certificat public tiers dont les SAN couvrent `mail.<domaine>` et `autodiscover.<domaine>`, des droits Global Administrator pour le premier HCW, un compte Exchange Organization Management, et les licences Microsoft applicables. Utiliser un tenant/une forêt de **démo dédiés** sans comptes `alice`/`bob` déjà synchronisés.
 3. Se procurer l'ISO Exchange SE et les derniers SU/HU Microsoft ; installer les redistribuables Visual C++ 2012 et 2013 x64 sur EXCH01. Le [tableau officiel des builds](https://learn.microsoft.com/en-us/exchange/new-features/build-numbers-and-release-dates) indique `15.2.2562.57` pour Nov26SU au 29 novembre 2026. Télécharger Entra Connect Sync depuis **Microsoft Entra admin center**.
-4. Copier `config/lab.example.json` en `config/lab.json` et renseigner `azure.subscriptionId`, `mailDomain` (domaine vérifié), `adDomain` (exemple `ad.demo.example.com`), `publicDns.mailHost`, `publicDns.autodiscoverHost`, le **MX exact fourni par Microsoft 365** dans `publicDns.m365MxTarget`, et la région. `azure.prefix` accepte 2 à 12 caractères minuscules/chiffres. Le JSON n'inclut aucun secret et est ignoré par Git. Les IP des VM doivent être entre `10.42.0.4` et `.254` et distinctes.
+4. Copier `config/lab.example.json` en `config/lab.json` et renseigner `azure.subscriptionId`, le **MX exact fourni par Microsoft 365** dans `publicDns.m365MxTarget`, et vérifier la région. L'exemple fixe déjà `mailDomain=demo.les2minutesducloud.com`, `adDomain=ad.demo.les2minutesducloud.com` et les hôtes mail/autodiscover du sous-domaine autorisé. `azure.prefix` accepte 2 à 12 caractères minuscules/chiffres. Le JSON n'inclut aucun secret et est ignoré par Git. Les IP des VM doivent être entre `10.42.0.4` et `.254` et distinctes.
 5. **Vérifier le type d'abonnement Azure** : le SMTP sortant TCP 25 est bloqué sur la plupart des abonnements hors Enterprise Agreement/MCA-E et certains Dev/Test exemptés. Si `Test-NetConnection <MX Microsoft 365> -Port 25` échoue depuis EXCH01, le scénario **Full** ne fonctionnera pas tel quel. Obtenir une exemption éligible ou concevoir un relais SMTP compatible avec le transport hybride avant d'activer la publication ; voir [restrictions SMTP Azure](https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-network/troubleshoot-outbound-smtp-connectivity).
 
 ### Domaine OVHcloud pour ce lab
 
-Si le domaine OVHcloud sert déjà à une messagerie, utiliser un **sous-domaine dédié**, par exemple `demo.example.com`, comme `mailDomain` et domaine vérifié dans Microsoft 365. Dans la zone publique `example.com` hébergée chez OVHcloud, les noms à renseigner sont alors `demo` (MX, TXT de vérification et SPF), `mail.demo` (A) et `autodiscover.demo` (A puis CNAME). Laisser les MX et Autodiscover du domaine principal inchangés. `adDomain` peut être `ad.demo.example.com` ; sa zone **interne** est hébergée par DC01 et n'a pas besoin d'être publiée chez OVHcloud. Vérifier d'abord que les serveurs DNS **autoritaires** du domaine utilisent OVHcloud ; si la zone publique est déléguée ailleurs, éditer cet autre fournisseur. Voir [éditer une zone DNS OVHcloud](https://docs.ovhcloud.com/fr/guides/web-cloud/domains/dns-zone-edit).
+Le sous-domaine choisi est `demo.les2minutesducloud.com`. Dans la zone publique `les2minutesducloud.com` hébergée chez OVHcloud, les noms à renseigner sont `demo` (MX, TXT de vérification et SPF), `mail.demo` (A) et `autodiscover.demo` (A puis CNAME). Laisser les MX et Autodiscover du domaine principal inchangés. `adDomain=ad.demo.les2minutesducloud.com` est une zone **interne** hébergée par DC01 : ne pas la déléguer publiquement. Vérifier que les serveurs DNS **autoritaires** du domaine utilisent OVHcloud ; si la zone publique est déléguée ailleurs, éditer cet autre fournisseur. Voir [éditer une zone DNS OVHcloud](https://docs.ovhcloud.com/fr/guides/web-cloud/domains/dns-zone-edit).
 
-Si l'on souhaite héberger aussi la **zone publique** soi-même, il faut des serveurs DNS autoritaires publics et une délégation depuis le registrar ; cette option n'est pas créée par le lab. Le contrôleur de domaine DC01 ne doit servir que la zone DNS AD interne. Le nom réel du domaine et la cible MX propre au tenant restent à reporter dans `lab.json` avant déploiement.
+Si l'on souhaite héberger aussi la **zone publique** soi-même, il faut des serveurs DNS autoritaires publics et une délégation depuis le registrar ; cette option n'est pas créée par le lab. Le contrôleur de domaine DC01 ne doit servir que la zone DNS AD interne. La cible MX propre au tenant reste à reporter dans `lab.json` avant déploiement.
 
 ## 0. Déployer Azure
 
@@ -43,7 +43,7 @@ az login
 pwsh -File .\scripts\Deploy-Lab.ps1
 ```
 
-Le script demande **trois mots de passe administrateur distincts**, en vérifie la complexité, écrit un fichier temporaire à ACL restreinte et le supprime après le déploiement. Les opérations Azure sont **facturables**. Le DNS Azure initial permet de récupérer le code sur **DC01 avant sa promotion**, puis sur les autres VM, via Bastion. Télécharger l'archive de la branche publique :
+Le script initialise **Terraform** avec un state local sous `%LOCALAPPDATA%\BlueM365Infrastructure\<subscriptionId>\<prefix>\terraform.tfstate`, dans un dossier limité au compte Windows, à SYSTEM et aux administrateurs. **Ce state et ses sauvegardes contiennent les mots de passe administrateur VM** : conserver le poste chiffré, ne jamais envoyer ces fichiers sur GitHub, ne pas supprimer/perdre le state avant de détruire le lab. Le script demande **trois mots de passe distincts** (les ressaisir identiques lors des bascules), vérifie leur complexité, écrit un fichier de variables temporaire dans ce dossier et le supprime après chaque exécution. Examiner et confirmer le plan Terraform interactif. Les opérations Azure sont **facturables**. Le DNS Azure initial permet de récupérer le code sur **DC01 avant sa promotion**, puis sur les autres VM, via Bastion. Télécharger l'archive de la branche publique :
 
 ```powershell
 $url = 'https://github.com/Aldebarancloud/Blue_M365_Infrastructure/archive/refs/heads/feature/exchange-se-hcw-demo.zip'
@@ -64,7 +64,7 @@ Au premier déploiement, le VNet utilise le DNS Azure : on peut donc télécharg
 pwsh -File .\scripts\Switch-Lab-Dns.ps1
 ```
 
-Le script bascule le VNet vers le DNS de DC01 et met `azure.domainDnsReady` à `true` dans le `lab.json` local, pour que les redéploiements conservent le bon DNS. Redémarrer **SYNC01** et **EXCH01** pour renouveler leur configuration DNS. Ensuite, lancer séparément `02-Join-Domain.ps1` sur ces deux VM, fournir un compte AD autorisé et attendre les redémarrages. Les VM utilisent DHCP ; les IP privées statiques sont sur les NIC Azure. Le basculement DNS **doit précéder** les jointures au domaine.
+Le script met `azure.domainDnsReady` à `true` dans le `lab.json` local et relance `Deploy-Lab.ps1` pour appliquer le DNS de DC01 avec **le même state Terraform** et les mêmes mots de passe VM. En cas d'annulation du plan ou d'échec, inspecter/réexécuter Terraform avant de poursuivre. Redémarrer **SYNC01** et **EXCH01** pour renouveler leur configuration DNS. Ensuite, lancer séparément `02-Join-Domain.ps1` sur ces deux VM, fournir un compte AD autorisé et attendre les redémarrages. Les VM utilisent DHCP ; les IP privées statiques sont sur les NIC Azure. Le basculement DNS **doit précéder** les jointures au domaine.
 
 ## 2. Installer Exchange SE et créer les boîtes
 
@@ -106,7 +106,7 @@ Sur le **poste Windows**, une fois Exchange mis à jour et le certificat vérifi
 pwsh -File .\scripts\Enable-Exchange-Ingress.ps1 -CertificateAndUpdatesVerified
 ```
 
-Le script garde l'état dans `azure.exchangeIngressEnabled` pour les redéploiements Bicep. Il expose Exchange à Internet : maintenir le serveur corrigé et consulter ses journaux. L'**IP du NAT** est l'IP **sortante** ; relever les deux IP séparément dans Azure. Chez le fournisseur DNS **public**, préparer les enregistrements suivants avant HCW et conserver leurs valeurs pendant toute la migration :
+Le script garde l'état dans `azure.exchangeIngressEnabled` et relance **Terraform** avec le même state et les trois mots de passe ; confirmer le plan, puis relever l'IP entrante dans son output. Il expose Exchange à Internet : maintenir le serveur corrigé et consulter ses journaux. L'**IP du NAT** est l'IP **sortante** ; relever les deux IP séparément dans Azure. Chez OVHcloud, préparer les enregistrements publics suivants avant HCW et conserver leurs valeurs pendant toute la migration :
 
 | Type | Nom | Valeur initiale (Exchange local) | Valeur finale (Microsoft 365) |
 | --- | --- | --- | --- |
@@ -150,7 +150,7 @@ Vérifier `Get-Recipient alice@<mailDomain>` = `MailUser` côté Exchange Online
 ```powershell
 Install-Module ExchangeOnlineManagement -Scope CurrentUser
 .\scripts\07-Start-Demo-Migration.ps1 -AdminUpn 'admin@votretenant.onmicrosoft.com' -CoexistenceDomain 'votretenant.mail.onmicrosoft.com'
-.\scripts\08-Check-Migration.ps1 -AdminUpn 'admin@votretenant.onmicrosoft.com' -UserEmail 'alice@demo.example.com'
+.\scripts\08-Check-Migration.ps1 -AdminUpn 'admin@votretenant.onmicrosoft.com' -UserEmail 'alice@demo.les2minutesducloud.com'
 ```
 
 Le script reprend **l'endpoint créé par HCW** ; il ne crée pas un nouvel endpoint. Au statut `Synced`, finaliser dans **Exchange Admin Center > Migration**, ou avec `Complete-MigrationBatch -Identity BlueDemo-Alice` en session Exchange Online. Relancer `08` et attribuer la licence Exchange Online après migration dans le délai indiqué par Microsoft (au plus 30 jours). Pour une démo entièrement graphique, créer le lot **Remote move migration** dans EAC après HCW.
@@ -159,7 +159,7 @@ Pendant cette première migration, laisser **Bob sur EXCH01** : vérifier les é
 
 ```powershell
 .\scripts\07-Start-Demo-Migration.ps1 -AdminUpn 'admin@votretenant.onmicrosoft.com' -CoexistenceDomain 'votretenant.mail.onmicrosoft.com' -UserAlias bob -BatchName BlueDemo-Bob
-.\scripts\08-Check-Migration.ps1 -AdminUpn 'admin@votretenant.onmicrosoft.com' -BatchName BlueDemo-Bob -UserEmail 'bob@demo.example.com'
+.\scripts\08-Check-Migration.ps1 -AdminUpn 'admin@votretenant.onmicrosoft.com' -BatchName BlueDemo-Bob -UserEmail 'bob@demo.les2minutesducloud.com'
 ```
 
 ## 6. Bascule MX/Autodiscover une fois toutes les boîtes en ligne
@@ -193,10 +193,10 @@ Le **DNS AD reste DC01** et Entra Connect continue de synchroniser les identité
 
 ## Vérification et nettoyage
 
-Le fonctionnement de bout en bout exige **abonnement, tenant, domaine vérifié, ISO et authentifications administrateur** ; il n'est pas testé par une simple revue de scripts. Avant suppression, traiter les objets synchronisés et la configuration hybride du tenant, retirer le Hybrid Agent via HCW si le tenant doit être conservé. Supprimer le groupe de ressources **seulement s'il est dédié au lab** :
+Le fonctionnement de bout en bout exige **abonnement, tenant, domaine vérifié, ISO et authentifications administrateur** ; il n'est pas testé par une simple revue de scripts. Avant suppression, traiter les objets synchronisés et la configuration hybride du tenant, retirer le Hybrid Agent via HCW si le tenant doit être conservé. Détruire les ressources avec **le même state Terraform**, après examen du plan, et saisir les mêmes mots de passe :
 
 ```powershell
-az group delete --name rg-blue-m365-demo --subscription <subscriptionId> --yes
+pwsh -File .\scripts\Deploy-Lab.ps1 -Destroy
 ```
 
 Commande destructive à adapter et vérifier avant exécution. Ce kit n'est pas destiné à une forêt ou à un tenant de production.

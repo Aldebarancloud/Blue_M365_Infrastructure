@@ -22,11 +22,12 @@ jobs:
             foreach ($errorItem in $errors) { Write-Error "$($_.Name): $errorItem" -ErrorAction Continue; $bad++ }
           }
           if ($bad) { throw "$bad PowerShell syntax errors" }
-  bicep:
+  terraform:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile Azure Bicep
-        uses: azure/cli@v2
-        with:
-          inlineScript: az bicep build --file infra/main.bicep --stdout > /dev/null
+      - uses: hashicorp/setup-terraform@v3
+      - name: Initialize providers without backend
+        run: terraform -chdir=infra init -backend=false -input=false
+      - name: Validate Terraform
+        run: terraform -chdir=infra validate -no-color

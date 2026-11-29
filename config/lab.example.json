@@ -9,17 +9,17 @@
     "exchangeIngressEnabled": false,
     "exchangeVmSize": "Standard_E16ds_v5"
   },
-  "adDomain": "ad.demo.example.com",
+  "adDomain": "ad.demo.les2minutesducloud.com",
   "netbiosName": "BLUEDEMO",
-  "mailDomain": "demo.example.com",
+  "mailDomain": "demo.les2minutesducloud.com",
   "exchangeOrganization": "BlueDemo",
   "exchangeDatabase": "DemoDB",
   "dcIp": "10.42.0.10",
   "connectIp": "10.42.0.20",
   "exchangeIp": "10.42.0.30",
   "publicDns": {
-    "mailHost": "mail.demo.example.com",
-    "autodiscoverHost": "autodiscover.demo.example.com",
+    "mailHost": "mail.demo.les2minutesducloud.com",
+    "autodiscoverHost": "autodiscover.demo.les2minutesducloud.com",
     "m365MxTarget": "",
     "ttlSeconds": 300
   },

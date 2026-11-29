@@ -6,3 +6,10 @@ config/lab.json
 *.publishsettings
 *.log
 infra/*.parameters.json
+**/.terraform/
+**/.terraform.lock.hcl
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.tfvars.json
+**/*.tfplan
