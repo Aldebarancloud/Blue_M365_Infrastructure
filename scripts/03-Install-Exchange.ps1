@@ -18,6 +18,9 @@ if ($InitializeDataDisk) {
   $disk = Get-Disk -Number $DataDiskNumber
   if ($disk.PartitionStyle -ne 'RAW' -or $disk.Size -lt 200GB -or $disk.Size -gt 300GB) { throw 'Le disque sélectionné doit être le disque de données neuf de 256 Go (RAW). Aucun formatage effectué.' }
   if (Get-Volume -DriveLetter E -ErrorAction SilentlyContinue) { throw 'E: déjà occupé. Aucun formatage effectué.' }
+  if ($disk.IsOffline) { Set-Disk -Number $DataDiskNumber -IsOffline $false }
+  if ((Get-Disk -Number $DataDiskNumber).IsReadOnly) { Set-Disk -Number $DataDiskNumber -IsReadOnly $false }
+  $disk = Get-Disk -Number $DataDiskNumber
   $disk | Initialize-Disk -PartitionStyle GPT -PassThru | New-Partition -UseMaximumSize -DriveLetter E | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'ExchangeData' -Confirm:$false | Out-Null
 }
 $data = Get-Volume -DriveLetter E -ErrorAction SilentlyContinue
