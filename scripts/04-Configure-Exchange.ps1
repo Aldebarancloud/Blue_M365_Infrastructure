@@ -6,7 +6,8 @@ $c = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
 if (-not (Get-Command Get-WebServicesVirtualDirectory -ErrorAction SilentlyContinue)) { throw 'Ouvrir Exchange Management Shell (EMS), en administrateur, sur EXCH01.' }
 if ($env:COMPUTERNAME -ne 'EXCH01') { throw 'À exécuter sur EXCH01.' }
 $server = Get-ExchangeServer $env:COMPUTERNAME
-if ($server.AdminDisplayVersion.Major -ne 15 -or $server.AdminDisplayVersion.Minor -ne 2) { throw 'Vérifier la version Exchange SE et appliquer les derniers SU/HU.' }
+if ($server.AdminDisplayVersion.Major -ne 15 -or $server.AdminDisplayVersion.Minor -ne 2 -or $server.AdminDisplayVersion.Build -lt 2562) { throw 'Ce serveur ne semble pas être Exchange SE. Vérifier le média et le build.' }
+Write-Warning 'Vérifier les derniers SU/HU avec le script officiel Exchange HealthChecker : AdminDisplayVersion ne les affiche pas.'
 $db = Get-MailboxDatabase -Identity $c.exchangeDatabase -ErrorAction Stop
 if ($db.EdbFilePath.PathName -notlike 'E:\Exchange\DB\*') { throw 'La base Exchange doit être située sur E: Premium.' }
 if (-not (Get-AcceptedDomain | Where-Object { $_.DomainName.ToString() -eq $c.mailDomain })) {
