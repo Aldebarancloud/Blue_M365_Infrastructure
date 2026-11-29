@@ -1,0 +1,30 @@
+# Run on SYNC01 in Windows PowerShell 5.1 with ExchangeOnlineManagement module.
+# HCW must already have created an ExchangeRemoteMove endpoint.
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory)][string]$AdminUpn,
+  [Parameter(Mandatory)][string]$CoexistenceDomain,
+  [string]$UserAlias = 'alice',
+  [string]$BatchName = 'BlueDemo-Alice',
+  [string]$ConfigPath = (Join-Path $PSScriptRoot '..\config\lab.json')
+)
+$ErrorActionPreference = 'Stop'
+$c = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
+if ($UserAlias -notin $c.demoUsers) { throw 'Utilisateur absent de demoUsers.' }
+if ($CoexistenceDomain -notmatch '^[a-z0-9-]+\.mail\.onmicrosoft\.com$') { throw 'Utiliser le domaine de coexistence affiché par HCW, par exemple tenant.mail.onmicrosoft.com.' }
+if (-not (Get-Module -ListAvailable ExchangeOnlineManagement)) { throw 'Installer le module ExchangeOnlineManagement depuis PSGallery, puis relancer.' }
+Import-Module ExchangeOnlineManagement
+Connect-ExchangeOnline -UserPrincipalName $AdminUpn -ShowBanner:$false
+try {
+  $endpoints = @(Get-MigrationEndpoint | Where-Object { $_.EndpointType -eq 'ExchangeRemoteMove' -and $_.RemoteServer -like '*.resource.mailboxmigration.his.msappproxy.net' })
+  if ($endpoints.Count -ne 1) { throw 'HCW Modern doit produire un seul endpoint ExchangeRemoteMove Hybrid Agent. Vérifier HCW.' }
+  $mail = "$UserAlias@$($c.mailDomain)"
+  $recipient = Get-Recipient -Identity $mail -ErrorAction Stop
+  if ($recipient.RecipientTypeDetails -ne 'MailUser') { throw "$mail doit être synchronisé comme MailUser dans Exchange Online avant la migration (type: $($recipient.RecipientTypeDetails))." }
+  if (Get-MigrationBatch -Identity $BatchName -ErrorAction SilentlyContinue) { throw "Lot $BatchName existant : contrôler son statut avant toute relance." }
+  $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes("EmailAddress`r`n$mail`r`n")
+  $batch = New-MigrationBatch -Name $BatchName -SourceEndpoint $endpoints[0].Identity -TargetDeliveryDomain $CoexistenceDomain -CSVData $bytes
+  Start-MigrationBatch -Identity $batch.Identity
+  Get-MigrationBatch -Identity $batch.Identity | Format-List Identity,Status,TotalCount,SourceEndpoint
+  Write-Host 'Surveiller Get-MigrationUser et Get-MigrationUserStatistics ; finaliser dans EAC ou avec Complete-MigrationBatch après Synced.'
+} finally { Disconnect-ExchangeOnline -Confirm:$false }

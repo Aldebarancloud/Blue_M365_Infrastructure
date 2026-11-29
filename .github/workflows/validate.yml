@@ -1,0 +1,32 @@
+name: Validate lab scripts
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  powershell-and-json:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse PowerShell and example config
+        shell: pwsh
+        run: |
+          Get-Content config/lab.example.json -Raw | ConvertFrom-Json | Out-Null
+          $bad = 0
+          Get-ChildItem scripts -Filter *.ps1 | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            foreach ($errorItem in $errors) { Write-Error "$($_.Name): $errorItem" -ErrorAction Continue; $bad++ }
+          }
+          if ($bad) { throw "$bad PowerShell syntax errors" }
+  bicep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Azure Bicep
+        uses: azure/cli@v2
+        with:
+          inlineScript: az bicep build --file infra/main.bicep --stdout > /dev/null

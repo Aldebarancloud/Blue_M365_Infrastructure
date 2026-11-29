@@ -1,0 +1,8 @@
+config/lab.json
+*.iso
+*.pfx
+*.cer
+*.key
+*.publishsettings
+*.log
+infra/*.parameters.json
