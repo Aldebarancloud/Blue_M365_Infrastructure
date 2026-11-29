@@ -14,16 +14,17 @@ try {
   }
 } finally { Disconnect-ExchangeOnline -Confirm:$false }
 
-$ns = @(Resolve-DnsName -Name $c.mailDomain -Type NS -ErrorAction Stop | Where-Object Type -EQ NS | Select-Object -ExpandProperty NameHost)
+$ns = @(Resolve-DnsName -Name $c.mailDomain -Type NS -ErrorAction Stop | Where-Object Type -EQ NS | Select-Object -ExpandProperty NameHost -Unique)
 if (-not $ns.Count) { throw 'Aucun serveur DNS public autoritatif trouvé.' }
-$server = $ns[0]
-$mx = @(Resolve-DnsName -Name $c.mailDomain -Type MX -Server $server -ErrorAction Stop | Where-Object Type -EQ MX | Select-Object -ExpandProperty NameExchange)
-$auto = @(Resolve-DnsName -Name $c.publicDns.autodiscoverHost -Type CNAME -Server $server -ErrorAction SilentlyContinue | Where-Object Type -EQ CNAME | Select-Object -ExpandProperty NameHost)
-Write-Host "DNS autoritatif : $server ; MX actuel : $($mx -join ', ') ; Autodiscover actuel : $($auto -join ', ')"
 Write-Host "À publier chez le fournisseur DNS : MX $($c.mailDomain) -> $($c.publicDns.m365MxTarget) ; CNAME $($c.publicDns.autodiscoverHost) -> autodiscover.outlook.com. Mettre à jour SPF/DKIM/DMARC selon Microsoft 365."
-if ($Verify) {
-  $expectedMx = $c.publicDns.m365MxTarget.TrimEnd('.').ToLowerInvariant()
-  if (@($mx | Where-Object { $_.TrimEnd('.').ToLowerInvariant() -eq $expectedMx }).Count -ne 1 -or $mx.Count -ne 1) { throw 'MX public incorrect ou ancien MX encore présent.' }
-  if (@($auto | Where-Object { $_.TrimEnd('.').ToLowerInvariant() -eq 'autodiscover.outlook.com' }).Count -ne 1) { throw 'Autodiscover public incorrect.' }
-  Write-Host 'Toutes les boîtes de démo sont dans Exchange Online et les enregistrements publics pointent vers Microsoft 365.'
+foreach ($server in $ns) {
+  $mx = @(Resolve-DnsName -Name $c.mailDomain -Type MX -Server $server -ErrorAction Stop | Where-Object Type -EQ MX | Select-Object -ExpandProperty NameExchange)
+  $auto = @(Resolve-DnsName -Name $c.publicDns.autodiscoverHost -Type CNAME -Server $server -ErrorAction SilentlyContinue | Where-Object Type -EQ CNAME | Select-Object -ExpandProperty NameHost)
+  Write-Host "DNS autoritatif : $server ; MX actuel : $($mx -join ', ') ; Autodiscover actuel : $($auto -join ', ')"
+  if ($Verify) {
+    $expectedMx = $c.publicDns.m365MxTarget.TrimEnd('.').ToLowerInvariant()
+    if (@($mx | Where-Object { $_.TrimEnd('.').ToLowerInvariant() -eq $expectedMx }).Count -ne 1 -or $mx.Count -ne 1) { throw "MX public incorrect ou ancien MX encore présent sur $server." }
+    if (@($auto | Where-Object { $_.TrimEnd('.').ToLowerInvariant() -eq 'autodiscover.outlook.com' }).Count -ne 1) { throw "Autodiscover public incorrect sur $server." }
+  }
 }
+if ($Verify) { Write-Host 'Toutes les boîtes de démo sont dans Exchange Online et les serveurs DNS autoritatifs pointent vers Microsoft 365.' }
